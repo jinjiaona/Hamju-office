@@ -272,7 +272,7 @@
     <button type="button" class="tab" data-tab="ceo">👑 대표실</button>
     <button type="button" class="tab" data-tab="leisure">🎮 여가팀</button>
     <button type="button" class="tab" data-tab="event">🎁 이벤트팀</button>
-    <button type="button" class="tab" data-tab="finance">📒 재무·가계부</button>
+    <button type="button" class="tab" data-tab="finance">💰 적금팀</button>
     <button type="button" class="tab" data-tab="marketing">📣 마케팅·디자인</button>
     <button type="button" class="tab" data-tab="cs">🎧 CS</button>
   </nav>
@@ -301,7 +301,7 @@
           <span class="dot"></span>이벤트팀
         </button>
         <button type="button" class="pin-tag" style="left:56%; top:69%;" onclick="switchTab('finance')">
-          <span class="dot"></span>재무·가계부
+          <span class="dot"></span>적금팀
         </button>
       </div>
     </div>
@@ -324,7 +324,7 @@
           <div class="item-row" onclick="switchTab('ceo')"><div class="item-left"><div class="item-icon">👑</div><div><p class="item-title">대표실</p><p class="item-sub">대표 교나 · 내가 명령하는 부서</p></div></div><span>›</span></div>
           <div class="item-row" onclick="switchTab('leisure')"><div class="item-left"><div class="item-icon">🎮</div><div><p class="item-title">여가팀</p><p class="item-sub">즐겨하는 게임 · 남자친구와 놀거리</p></div></div><span>›</span></div>
           <div class="item-row" onclick="switchTab('event')"><div class="item-left"><div class="item-icon">🎁</div><div><p class="item-title">이벤트팀</p><p class="item-sub">지역 행사 · 정부 지원금·퀴즈 전담</p></div></div><span>›</span></div>
-          <div class="item-row" onclick="switchTab('finance')"><div class="item-left"><div class="item-icon">📒</div><div><p class="item-title">재무·가계부팀</p><p class="item-sub">수입·지출 가계부 · 월세·고정비 관리</p></div></div><span>›</span></div>
+          <div class="item-row" onclick="switchTab('finance')"><div class="item-left"><div class="item-icon">💰</div><div><p class="item-title">적금팀</p><p class="item-sub">적금 만기 D-Day · 누적액 · 이자 포함 총 수령액</p></div></div><span>›</span></div>
         </div>
         <div class="panel-head">
           <h2 class="panel-title">회사 부서</h2>
@@ -357,14 +357,22 @@
     </div>
     <div id="ledgerBox" class="hidden" style="margin-bottom:14px; background:var(--surface-2); border:1px solid var(--border); border-radius:14px; padding:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <span style="font-size:13px; font-weight:700;">이번 달 지출 합계</span>
-        <span id="ledgerSum" style="font-size:15px; font-weight:800; color:var(--purple);">0원</span>
+        <span style="font-size:13px; font-weight:700;">💰 내 적금 현황</span>
+        <span id="ledgerSum" style="font-size:14px; font-weight:800; color:var(--purple);">총 만기 0원</span>
       </div>
-      <div class="list-stack" id="ledgerItems" style="margin-bottom:10px;"></div>
-      <form id="ledgerForm" class="chat-form">
-        <input class="input" id="ledgerTitle" type="text" placeholder="내역 (예: 샐러디)">
-        <input class="input" id="ledgerAmt" type="number" placeholder="금액(원)" style="max-width:120px;">
-        <button type="submit" class="btn-main">지출 기록</button>
+      <div class="list-stack" id="ledgerItems" style="margin-bottom:12px;"></div>
+      <form id="ledgerForm" style="display:flex; flex-direction:column; gap:6px; background:var(--surface); padding:10px; border-radius:12px; border:1px solid var(--border);">
+        <div style="font-size:12px; font-weight:700; color:var(--ink-muted);">새 적금 추가하기</div>
+        <div style="display:flex; gap:6px;">
+          <input class="input" id="savName" type="text" placeholder="적금명 (예: 청년적금)" style="flex:1.4;">
+          <input class="input" id="savMonthly" type="number" placeholder="월 납입(원)" style="flex:1;">
+        </div>
+        <div style="display:flex; gap:6px;">
+          <input class="input" id="savRate" type="number" step="0.01" placeholder="연이율(%)" style="flex:0.9;">
+          <input class="input" id="savStart" type="date" title="시작일" style="flex:1.1;">
+          <input class="input" id="savEnd" type="date" title="만기일" style="flex:1.1;">
+        </div>
+        <button type="submit" class="btn-main" style="width:100%;">+ 적금 등록</button>
       </form>
     </div>
     <div class="list-stack" id="deptTasks" style="margin-bottom:12px;"></div>
@@ -468,8 +476,25 @@ let state = {
   agents: Object.entries(DEFAULT_DATA.agents).map(([id, v]) => ({ id, ...v })),
   tasks: Object.entries(DEFAULT_DATA.tasks).map(([id, v]) => ({ id, ...v })),
   messages: Object.values(DEFAULT_DATA.messages),
-  ledger: Object.entries(DEFAULT_DATA.ledger).map(([id, v]) => ({ id, ...v }))
+  savings: []
 };
+
+function calcSavings(s) {
+  const now = new Date();
+  const start = new Date(s.start + "T00:00:00");
+  const end = new Date(s.end + "T00:00:00");
+  const dday = Math.ceil((end - now) / 86400000);
+  const totalMonths = Math.max(1, (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()));
+  let paidMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth()) + (now.getDate() >= start.getDate() ? 1 : 0);
+  paidMonths = Math.max(0, Math.min(totalMonths, paidMonths));
+  const currentAmt = paidMonths * s.monthly;
+  const principal = totalMonths * s.monthly;
+  const grossInterest = Math.round(s.monthly * (totalMonths * (totalMonths + 1) / 2) * ((s.rate / 100) / 12));
+  const netInterest = Math.round(grossInterest * 0.846);
+  const maturityTotal = principal + netInterest;
+  const pct = Math.min(100, Math.round((paidMonths / totalMonths) * 100));
+  return { dday, totalMonths, paidMonths, currentAmt, principal, netInterest, maturityTotal, pct };
+}
 
 const rootRef = ref(db, "hamju_office");
 onValue(rootRef, async snap => {
@@ -483,7 +508,7 @@ onValue(rootRef, async snap => {
   state.agents = val.agents ? Object.entries(val.agents).map(([id, v]) => ({ id, ...v })) : [];
   state.tasks = val.tasks ? Object.entries(val.tasks).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
   state.messages = val.messages ? Object.values(val.messages).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) : [];
-  state.ledger = val.ledger ? Object.entries(val.ledger).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
+  state.savings = val.savings ? Object.entries(val.savings).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
   render();
 }, () => {
   document.getElementById("fbStatusDot").className = "dot amber";
@@ -590,7 +615,7 @@ function render() {
       ceo: ["👑 대표실 (개인)", "내가 명령하는 부서 · 비서 따봉이"],
       leisure: ["🎮 여가팀 (개인)", "즐겨하는 게임 · 남자친구와 놀거리 전담"],
       event: ["🎁 이벤트팀 (개인)", "지역 행사 · 정부 지원금·퀴즈 전담"],
-      finance: ["📒 재무·가계부팀 (개인)", "수입·지출 가계부 · 월세·고정비 관리"]
+      finance: ["💰 적금팀 (개인)", "적금 만기 D-Day · 누적액 · 이자 포함 총 수령액"]
     };
     const [t, s] = titles[state.tab] || ["부서", ""];
     document.getElementById("deptTitle").textContent = t;
@@ -599,14 +624,34 @@ function render() {
     const ledgerBox = document.getElementById("ledgerBox");
     ledgerBox.classList.toggle("hidden", state.tab !== "finance");
     if (state.tab === "finance") {
-      const total = state.ledger.reduce((acc, x) => acc + Number(x.amt || 0), 0);
-      document.getElementById("ledgerSum").textContent = total.toLocaleString("ko-KR") + "원";
-      document.getElementById("ledgerItems").innerHTML = state.ledger.map(it => `
-        <div class="item-row" style="padding:8px 10px;">
-          <span style="font-size:13px; font-weight:600;">${it.title}</span>
-          <span style="font-size:13px; font-weight:700;">-${Number(it.amt).toLocaleString("ko-KR")}원</span>
-        </div>
-      `).join("");
+      let sumMaturity = 0;
+      document.getElementById("ledgerItems").innerHTML = state.savings.length ? state.savings.map(it => {
+        const c = calcSavings(it);
+        sumMaturity += c.maturityTotal;
+        const dTxt = c.dday > 0 ? `D-${c.dday}` : (c.dday === 0 ? "오늘 만기!" : `만기 +${Math.abs(c.dday)}일`);
+        return `
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+              <strong style="font-size:14px;">💰 ${it.name}</strong>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="badge dday">${dTxt}</span>
+                <button type="button" onclick="deleteSaving('${it.id}')" style="border:none;background:none;color:var(--ink-muted);cursor:pointer;font-size:13px;">🗑️</button>
+              </div>
+            </div>
+            <div style="font-size:11.5px; color:var(--ink-muted); margin-bottom:6px;">월 ${Number(it.monthly).toLocaleString()}원 · 연 ${it.rate}% · ${it.start} ~ ${it.end} (${c.paidMonths}/${c.totalMonths}회차, ${c.pct}%)</div>
+            <div style="height:6px; background:var(--border); border-radius:999px; overflow:hidden; margin-bottom:8px;">
+              <div style="height:100%; width:${c.pct}%; background:var(--purple); border-radius:999px;"></div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px;">
+              <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">현재 누적: <strong>${c.currentAmt.toLocaleString()}원</strong></div>
+              <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">만기 원금: <strong>${c.principal.toLocaleString()}원</strong></div>
+              <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">세후 이자: <strong>+${c.netInterest.toLocaleString()}원</strong></div>
+              <div style="background:var(--mint-soft); color:var(--mint); padding:6px 8px; border-radius:8px;">총 수령액: <strong>${c.maturityTotal.toLocaleString()}원</strong></div>
+            </div>
+          </div>
+        `;
+      }).join("") : `<div style="text-align:center;color:var(--ink-muted);padding:14px;font-size:13px;">등록된 적금이 없어요. 아래에서 추가해 보세요!</div>`;
+      document.getElementById("ledgerSum").textContent = `총 만기 ${sumMaturity.toLocaleString("ko-KR")}원`;
     }
 
     const deptList = state.tasks.filter(x => x.dept === state.tab);
@@ -666,14 +711,22 @@ document.getElementById("deptForm").addEventListener("submit", async e => {
   }
 });
 
+window.deleteSaving = async function(id) {
+  await remove(ref(db, `hamju_office/savings/${id}`));
+};
+
 document.getElementById("ledgerForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const title = document.getElementById("ledgerTitle").value.trim();
-  const amt = Number(document.getElementById("ledgerAmt").value);
-  if (!title || !amt) return;
-  document.getElementById("ledgerTitle").value = "";
-  document.getElementById("ledgerAmt").value = "";
-  await push(ref(db, "hamju_office/ledger"), { title, amt, createdAt: Date.now() });
+  const name = document.getElementById("savName").value.trim();
+  const monthly = Number(document.getElementById("savMonthly").value);
+  const rate = Number(document.getElementById("savRate").value) || 0;
+  const start = document.getElementById("savStart").value;
+  const end = document.getElementById("savEnd").value;
+  if (!name || !monthly || !start || !end) return;
+  document.getElementById("savName").value = "";
+  document.getElementById("savMonthly").value = "";
+  document.getElementById("savRate").value = "";
+  await push(ref(db, "hamju_office/savings"), { name, monthly, rate, start, end, createdAt: Date.now() });
 });
 
 document.getElementById("detailCloseBtn").onclick = () => document.getElementById("detailModal").classList.remove("open");
