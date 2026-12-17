@@ -368,9 +368,13 @@
           <input class="input" id="savMonthly" type="number" placeholder="월 납입(원)" style="flex:1;">
         </div>
         <div style="display:flex; gap:6px;">
-          <input class="input" id="savRate" type="number" step="0.01" placeholder="연이율(%)" style="flex:0.9;">
-          <input class="input" id="savStart" type="date" title="시작일" style="flex:1.1;">
-          <input class="input" id="savEnd" type="date" title="만기일" style="flex:1.1;">
+          <input class="input" id="savRate" type="number" step="0.01" placeholder="은행 연이율(%)" style="flex:1;">
+          <input class="input" id="savGovRate" type="number" step="0.1" placeholder="정부기여금(% 예:6,12)" style="flex:1.1;">
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input class="input" id="savStart" type="date" title="시작일" style="flex:1;">
+          <input class="input" id="savEnd" type="date" title="만기일" style="flex:1;">
+          <label style="display:flex; align-items:center; gap:4px; font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer;"><input type="checkbox" id="savTaxFree"> 비과세</label>
         </div>
         <button type="submit" class="btn-main" style="width:100%;">+ 적금 등록</button>
       </form>
@@ -489,11 +493,14 @@ function calcSavings(s) {
   paidMonths = Math.max(0, Math.min(totalMonths, paidMonths));
   const currentAmt = paidMonths * s.monthly;
   const principal = totalMonths * s.monthly;
-  const grossInterest = Math.round(s.monthly * (totalMonths * (totalMonths + 1) / 2) * ((s.rate / 100) / 12));
-  const netInterest = Math.round(grossInterest * 0.846);
-  const maturityTotal = principal + netInterest;
+  const govRate = Number(s.govRate || 0);
+  const govGrant = Math.round(principal * (govRate / 100));
+  const grossBankInt = Math.round(s.monthly * (totalMonths * (totalMonths + 1) / 2) * ((s.rate / 100) / 12));
+  const govInt = Math.round((s.monthly * (govRate / 100)) * (totalMonths * (totalMonths + 1) / 2) * ((s.rate / 100) / 12));
+  const bankInt = s.taxFree ? grossBankInt : Math.round(grossBankInt * 0.846);
+  const maturityTotal = principal + bankInt + govGrant + govInt;
   const pct = Math.min(100, Math.round((paidMonths / totalMonths) * 100));
-  return { dday, totalMonths, paidMonths, currentAmt, principal, netInterest, maturityTotal, pct };
+  return { dday, totalMonths, paidMonths, currentAmt, principal, bankInt, govGrant, govInt, maturityTotal, pct };
 }
 
 const rootRef = ref(db, "hamju_office");
@@ -638,15 +645,16 @@ function render() {
                 <button type="button" onclick="deleteSaving('${it.id}')" style="border:none;background:none;color:var(--ink-muted);cursor:pointer;font-size:13px;">🗑️</button>
               </div>
             </div>
-            <div style="font-size:11.5px; color:var(--ink-muted); margin-bottom:6px;">월 ${Number(it.monthly).toLocaleString()}원 · 연 ${it.rate}% · ${it.start} ~ ${it.end} (${c.paidMonths}/${c.totalMonths}회차, ${c.pct}%)</div>
+            <div style="font-size:11.5px; color:var(--ink-muted); margin-bottom:6px;">월 ${Number(it.monthly).toLocaleString()}원 · 은행 ${it.rate}%${it.govRate ? ` · 정부기여 ${it.govRate}%` : ""}${it.taxFree ? " (비과세)" : ""} · ${it.start} ~ ${it.end} (${c.paidMonths}/${c.totalMonths}회차, ${c.pct}%)</div>
             <div style="height:6px; background:var(--border); border-radius:999px; overflow:hidden; margin-bottom:8px;">
               <div style="height:100%; width:${c.pct}%; background:var(--purple); border-radius:999px;"></div>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px;">
               <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">현재 누적: <strong>${c.currentAmt.toLocaleString()}원</strong></div>
               <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">만기 원금: <strong>${c.principal.toLocaleString()}원</strong></div>
-              <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">세후 이자: <strong>+${c.netInterest.toLocaleString()}원</strong></div>
-              <div style="background:var(--mint-soft); color:var(--mint); padding:6px 8px; border-radius:8px;">총 수령액: <strong>${c.maturityTotal.toLocaleString()}원</strong></div>
+              <div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">은행 이자: <strong>+${c.bankInt.toLocaleString()}원</strong></div>
+              ${c.govGrant > 0 ? `<div style="background:var(--surface-2); padding:6px 8px; border-radius:8px;">정부기여+이자: <strong>+${(c.govGrant + c.govInt).toLocaleString()}원</strong></div>` : ""}
+              <div style="background:var(--mint-soft); color:var(--mint); padding:6px 8px; border-radius:8px; ${c.govGrant > 0 ? "grid-column:1 / -1;" : ""}">만기 총 수령액: <strong>${c.maturityTotal.toLocaleString()}원</strong></div>
             </div>
           </div>
         `;
@@ -720,13 +728,17 @@ document.getElementById("ledgerForm").addEventListener("submit", async e => {
   const name = document.getElementById("savName").value.trim();
   const monthly = Number(document.getElementById("savMonthly").value);
   const rate = Number(document.getElementById("savRate").value) || 0;
+  const govRate = Number(document.getElementById("savGovRate").value) || 0;
+  const taxFree = document.getElementById("savTaxFree").checked;
   const start = document.getElementById("savStart").value;
   const end = document.getElementById("savEnd").value;
   if (!name || !monthly || !start || !end) return;
   document.getElementById("savName").value = "";
   document.getElementById("savMonthly").value = "";
   document.getElementById("savRate").value = "";
-  await push(ref(db, "hamju_office/savings"), { name, monthly, rate, start, end, createdAt: Date.now() });
+  document.getElementById("savGovRate").value = "";
+  document.getElementById("savTaxFree").checked = false;
+  await push(ref(db, "hamju_office/savings"), { name, monthly, rate, govRate, taxFree, start, end, createdAt: Date.now() });
 });
 
 document.getElementById("detailCloseBtn").onclick = () => document.getElementById("detailModal").classList.remove("open");
